@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#f4eedc">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <title>Stories on the Way · Phone prototype</title>
+  <meta name="description" content="从碰一碰 NFC 开始，读一封父亲的信，带着孩子的问题看看附近。">
+  <link rel="icon" type="image/png" href="assets/stories-logo.png">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="device-wrap">
+    <div class="desktop-caption" aria-hidden="true">STORIES ON THE WAY <span>A LITTLE WALK, A LITTLE STORY.</span></div>
+    <main class="phone" aria-label="路上的新故事手机原型">
+      <div class="device-speaker" aria-hidden="true"></div>
+      <header class="app-header" id="app-header"></header>
+      <div id="screen" class="screen" tabindex="-1"></div>
+      <nav id="tabbar" class="tabbar" aria-label="应用导航"></nav>
+      <div id="sheet-root"></div>
+      <div id="toast" class="toast" role="status" aria-live="polite"></div>
+      <input id="native-camera" class="visually-hidden" type="file" accept="image/*" capture="environment" aria-label="用手机相机拍照">
+      <input id="photo-library" class="visually-hidden" type="file" accept="image/*" aria-label="从相册选择照片">
+      <input id="audio-file" class="visually-hidden" type="file" accept="audio/*" aria-label="添加录音文件">
+    </main>
+    <div class="desktop-footer">NFC · LETTER · LOOK · SHARE</div>
+  </div>
+  <script src="content.js"></script>
+  <script src="icons.js"></script>
+  <script src="shared.js"></script>
+  <script src="assets/neighborhood-map-data.js"></script>
+  <script src="map.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
