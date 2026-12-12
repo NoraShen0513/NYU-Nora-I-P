@@ -75,12 +75,12 @@ window.StoryStore = (() => {
     return path;
   }
   async function publish(post) {
-    if (!isShared() || post.simulated) return localSave({ ...post, scope: 'local' });
+    if (!isShared() || post.simulated || !post.consent) return localSave({ ...post, scope: 'local' });
     // Cache successful uploads on this object, so retrying a row insert does not re-upload files.
     post.paths = post.paths || {};
     if (post.image && !post.paths.image) post.paths.image = await upload(post.image, post.id, 'image');
     if (post.audio && !post.paths.audio) post.paths.audio = await upload(post.audio, post.id, 'audio');
-    const row = { id: post.id, qid: post.qid, caption: post.text,
+    const row = { id: post.id, qid: post.qid, role_id:post.roleId || null, station_id:post.stationId || 'tandon', caption: post.text,
       image_path: post.paths.image || null, audio_path: post.paths.audio || null };
     await request('/rest/v1/discoveries', { method: 'POST',
       headers: { 'Content-Type': 'application/json', Prefer: 'resolution=ignore-duplicates,return=minimal' }, body: JSON.stringify(row) });
@@ -94,9 +94,9 @@ window.StoryStore = (() => {
     const local = await localList();
     if (!isShared()) return { posts: local, shared: false, offline: false };
     try {
-      const res = await request('/rest/v1/discoveries?select=id,qid,caption,image_path,audio_path,created_at&order=created_at.desc&limit=80');
+      const res = await request('/rest/v1/discoveries?select=id,qid,role_id,station_id,caption,image_path,audio_path,created_at&order=created_at.desc&limit=80');
       const rows = await res.json();
-      const remote = rows.map(r => ({ id: r.id, qid: r.qid, text: r.caption,
+      const remote = rows.map(r => ({ id: r.id, qid: r.qid, roleId:r.role_id, stationId:r.station_id, text: r.caption,
         image: r.image_path ? publicURL(r.image_path) : '', audio: r.audio_path ? publicURL(r.audio_path) : '',
         createdAt: r.created_at, scope: 'shared', simulated: false, persisted: true }));
       const ids = new Set(remote.map(p => p.id));

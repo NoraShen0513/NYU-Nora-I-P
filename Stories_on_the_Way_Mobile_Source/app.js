@@ -2,16 +2,21 @@
  * No build tools, dependencies, login or framework needed for demo mode. */
 const $ = s => document.querySelector(s);
 const questions = STORY_DATA.questions;
-let lang = STORY_DATA.language || 'en';
+let journey = WalkJourney.read();
+let lang = journey.language || STORY_DATA.language || 'en';
+const roleBy = id => FITTING_DATA.roles.find(r=>r.id===id);
+const currentRole = () => roleBy(journey.role);
+function saveJourney(){journey.language=lang;WalkJourney.write(journey);}
+function roleLabel(id){const r=roleBy(id);return r?txt(r.name):tr('自由观察','Open looking');}
 const tr = (zh, en) => lang === 'zh' ? zh : en;
 const txt = value => Array.isArray(value) ? value[lang === 'zh' ? 0 : 1] : value;
 const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
 const qBy = id => questions.find(q => q.id === id) || questions[0];
 const photo = n => `assets/${n}.webp`;
 const uuid = () => window.crypto?.randomUUID?.() || 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => { const r = Math.random()*16|0; return (c === 'x' ? r : (r&3|8)).toString(16); });
-let selected = STORY_DATA.firstQuestion;
+let selected = questions.some(q=>q.id===journey.task)?journey.task:STORY_DATA.firstQuestion;
 const state = {
-  letterSeen: false, letterOpen: false, loadingTimer: null, captureQid: selected,
+  letterSeen: journey.letterSeen, letterOpen: false, loadingTimer: null, captureQid: selected,
   draft: null, last: null, feed: [], feedLoaded: false, feedBusy: false, feedOffline: false,
   filter: 'all', busy: false, record: null, stream: null, recording: false, recordTimer: null,
   sheetFocus: null, route: 'tap', qid: selected, toastTimer: null
@@ -39,46 +44,60 @@ function notice(message) {
   $('#toast').textContent = message; $('#toast').classList.add('visible');
   state.toastTimer = setTimeout(() => $('#toast').classList.remove('visible'), 3800);
 }
-function go(route) { if (location.hash === '#' + route) render(); else location.hash = route; }
+function go(route) { saveJourney(); if (location.hash === '#' + route) render(); else location.hash = route; }
 function ensureDraft(id) {
-  if (!state.draft || state.draft.qid !== id) state.draft = { qid: id, image: '', audio: '', text: '', simulated: false, id: uuid() };
+  if (!state.draft || state.draft.qid !== id) state.draft = { qid: id, roleId:journey.role, stationId:journey.station, image: '', audio: '', text: '', simulated: false, id: uuid() };
   return state.draft;
 }
 function appChrome(page) {
   const back = { letter:'tap', upload:`clue/${state.qid}`, thanks:`clue/${state.qid}`, end:'album' }[page];
   $('#app-header').className = 'app-header';
   $('#app-header').innerHTML = `<div class="header-left">${back ? `<button class="icon-button" data-go="${back}" aria-label="${tr('返回','Back')}">${icon('back')}</button>` : `<img class="project-logo" src="assets/stories-logo.png" alt="${tr('路上的新故事项目标志','Stories on the Way project logo')}">`}</div><span class="app-name">${tr('路上的<br>新故事','Stories on<br>the Way')}</span><div class="header-right"><div class="language-switch" role="group" aria-label="${tr('语言','Language')}"><button data-language="en" aria-pressed="${lang==='en'}">EN</button><span aria-hidden="true">/</span><button data-language="zh" aria-pressed="${lang==='zh'}">中文</button></div><button class="reset-demo" data-action="reset-demo" aria-label="${tr('完全重置演示','Reset demo completely')}" title="${tr('清空本机演示记录并从第一步开始','Clear local demo records and return to step one')}" ${state.busy?'disabled':''}>${icon('refresh')}<span>${tr('重置','Reset')}</span></button><button class="icon-button info-button" data-action="info" aria-label="${tr('原型说明','Prototype information')}">${icon('info')}</button></div>`;
-  const tabs = ['clue','map','album'].includes(page);
+  const tabs = ['fitting','clue','map','album'].includes(page);
   $('#tabbar').className = 'tabbar' + (tabs ? '' : ' hidden');
   $('#tabbar').innerHTML = [
-    ['clue', `clue/${selected}`, tr('线索卡','Clue')], ['map','map',tr('附近地图','Map')], ['album','album',tr('发现相册','Album')]
-  ].map(([name,route,label]) => `<a class="tab ${page === name ? 'active' : ''}" ${page===name?'aria-current="page"':''} href="#${route}">${icon(name === 'clue' ? 'clue' : name)}<span>${label}</span></a>`).join('');
+    ['clue', 'fitting', tr('试穿视角','Fitting room')], ['map','map',tr('附近地图','Map')], ['album','album',tr('发现相册','Album')]
+  ].map(([name,route,label]) => `<a class="tab ${(page === name || name==='clue'&&page==='fitting') ? 'active' : ''}" ${page===name?'aria-current="page"':''} href="#${route}">${icon(name === 'clue' ? 'clue' : name)}<span>${label}</span></a>`).join('');
 }
 function tapView() {
-  return `<section class="tap-page"><p class="overline">STORIES ON THE WAY</p><h1>${tr('路上，有一件事<br>想请你帮忙。','A little favor.<br>Right along your way.')}</h1><p class="hand muted">${tr('把手机靠近这张小画。','Bring your phone close to the drawing.')}</p><button class="nfc-tag" data-action="tap" aria-label="${tr('模拟碰一碰 NFC','Simulate an NFC tap')}"><span class="nfc-sun">${doodle('sun')}</span><span class="nfc-rings">${icon('nfc')}</span><strong>Tap NFC</strong><span>${tr('碰一碰，打开','Tap to open')}</span></button><p class="tag-caption">${txt(STORY_DATA.area)}</p>${button(tr('模拟碰一碰','Try the NFC tap'), 'tap', 'primary')}<button class="text-button" data-action="info">${tr('这是什么？','What is this?')}</button></section>`;
+ return `<section class="tap-page"><p class="overline">STORIES ON THE WAY · FITTING ROOM</p><h1>${tr('今天，换双眼睛<br>看看附近。','Try on a way<br>of looking.')}</h1><div class="fitting-hero">${doodle('hat')}${doodle('door')}${doodle('animal')}</div><p class="hand">${tr('挑一个身份，带走一个问题。<br>发现后，就地把答案寄回来。','Pick a role. Take a question.<br>Send back a discovery from wherever you find it.')}</p>${button(tr('开始这次小旅行','Begin a little visit'),'tap','primary')}${journey.started?`<button class="text-button" data-go="clue/${selected}">${tr('继续我的观察','Continue my walk')}</button>`:''}<p class="tag-caption">${txt(STORY_DATA.area)}</p><a class="text-button" href="nfc-setup.html">${tr('课堂设置 · NFC 链接','Classroom setup · NFC links')}</a></section>`;
 }
+
 function loadingView() {
   return `<section class="loading-page" aria-live="polite"><div class="loading-ripple"><span></span><span></span><span></span>${icon('nfc')}</div><p class="overline">NFC CONNECTED</p><h1>${state.letterSeen ? tr('找到她的新问题了。','Another question from her.') : tr('有封信，<br>想交给你。','There’s a letter<br>for you.')}</h1><div class="loading-dots"><i></i><i></i><i></i></div><span class="micro">${tr('正在打开…','Opening…')}</span></section>`;
 }
 function letterView() {
   const letter = STORY_DATA.letter[lang];
   if (!state.letterOpen) return `<section class="envelope-page"><p class="overline">A LETTER FOR YOU</p><h1>${tr('给路过这里的你','For you, passing by')}</h1><button class="envelope" data-action="open-letter" aria-label="${tr('拆开父亲的信','Open the father’s letter')}"><span class="envelope-flap"></span><span class="envelope-label">${tr('想请你帮个小忙','Could you help me with something?')}</span><span class="wax-seal">${icon('heart')}</span></button><p class="hand">${tr('一位爸爸留给你的。','A dad left this for you.')}</p>${button(tr('拆开看看','Open the letter'),'open-letter','primary')}</section>`;
-  return `<section class="letter-page"><div class="letter-top">${doodle('envelope')}<span>${tr('一张爸爸的便条','A NOTE FROM DAD')}</span></div><article class="letter-paper"><p class="greeting">${letter.greeting}</p><h1>${letter.title.replace(/\n/g,'<br>')}</h1>${letter.paragraphs.map((p,i) => `<p class="${i>=2&&i<=4?'dialogue':''}">${p}</p>`).join('')}<p class="signature">${letter.signature}</p></article><div class="letter-accept">${button(tr('好呀，我替你看看','All right. I’ll have a look.'),'accept-letter','primary')}</div></section>`;
+  return `<section class="letter-page"><div class="letter-top">${doodle('envelope')}<span>${tr('一张爸爸的便条','A NOTE FROM DAD')}</span></div><article class="letter-paper"><p class="greeting">${letter.greeting}</p><h1>${letter.title.replace(/\n/g,'<br>')}</h1>${letter.paragraphs.map((p,i) => `<p class="${i>=2&&i<=4?'dialogue':''}">${p}</p>`).join('')}<p class="signature">${letter.signature}</p></article><p class="hand fitting-bridge">${tr('这里挂着她的问题，也有几种看世界的方法。试着当一回画家、侦探或建筑师，再替我们看看吧。','Her questions are hanging here, along with a few ways to look. Try being a painter, detective or architect for a little while, and look around for us.')}</p><div class="letter-accept">${button(tr('好呀，我替你看看','All right. I’ll have a look.'),'accept-letter','primary')}</div></section>`;
+}
+function applyCard(code){
+ if(state.busy)return;
+ if(state.recording)stopRecording();
+ const result=WalkJourney.select(journey,code);
+ if(!result.valid){notice(tr('没有找到这张卡，请重新选择。','That card is not recognized. Please choose again.'));return;}
+ journey=result.value; if(journey.task)selected=journey.task;
+ state.draft=null;saveJourney();go('fitting');
+}
+function fittingView(){
+ const role=currentRole(),q=journey.task?qBy(journey.task):null;
+ return `<section class="fitting-page"><p class="overline">THE STORY FITTING ROOM</p><h1>${tr('试穿一种<br>看世界的方式。','A different way<br>to see the same street.')}</h1><p class="hand">${tr('碰一下悬挂卡片上的 NFC。也可以在这里选择；两种卡各一张，顺序不限。','Tap the NFC on a hanging card, or choose here. One role and one question, in either order.')}</p><div class="selection-receipt" aria-live="polite"><p>1. ${tr('我的身份','My role')}: <strong>${role?txt(role.name):tr('还没选','Not picked yet')}</strong></p><p>2. ${tr('我的问题','My question')}: <strong>${q?txt(q.short):tr('还没选','Not picked yet')}</strong></p></div><h2>1. ${tr('身份卡','Role cards')}</h2><div class="role-deck">${FITTING_DATA.roles.map(r=>`<button class="role-card ${r.id===journey.role?'picked':''}" data-card="${r.code}" aria-pressed="${r.id===journey.role}"><small>${r.code}</small><strong>${txt(r.name)}</strong><span>${txt(r.method)}</span></button>`).join('')}</div><h2>2. ${tr('问题卡','Question cards')}</h2><div class="task-deck">${questions.map((item,i)=>`<button class="task-card ${item.id===journey.task?'picked':''}" data-card="${FITTING_DATA.tasks[i].code}" aria-pressed="${item.id===journey.task}">${doodle(item.id)}<small>${FITTING_DATA.tasks[i].code}</small><strong>${txt(item.q)}</strong>${['tree','light'].includes(item.id)?`<span class="micro">${item.id==='tree'?tr('圣诞季，附近有树时选择','Seasonal · when Christmas trees are nearby'):tr('傍晚选择；白天请换一个问题','Choose at dusk; choose another question in daylight')}</span>`:''}</button>`).join('')}</div>${role&&q?`<article class="combined-task"><p class="overline">${tr('这次的观察邀请','YOUR INVITATION')}</p><h2>${txt(q.q)}</h2><p>${txt(role.hints[q.id]||role.method)}</p><p class="micro">${txt(q.time)}</p></article>`:`<p class="hand">${tr('再选一张，就可以带着问题出发了。','Pick one of each to take a question with you.')}</p>`}${button(tr('把这个问题带走','Take this question with me'),'start-walk','primary',WalkJourney.ready(journey)?'':'disabled')}</section>`;
 }
 function clueView(q) {
-  return `<section class="clue-page tone-${q.id}"><div class="clue-location">${icon('nfc')}<span>${txt(q.place)}</span></div><div class="clue-drawing">${doodle(q.id)}<span>${tr('咦？','Hmm?')}</span></div><article class="clue-note"><p class="overline">${tr('她想问你','SHE’S WONDERING')}</p><h1>${txt(q.q)}</h1>${txt(q.hint)?`<p class="hint">${txt(q.hint)}</p>`:''}<div class="time-label">${txt(q.time)}</div></article><p class="clue-walk hand">${tr('先把手机收起来，四处瞧瞧。<br>看见什么有趣的，再回来告诉我。','Tuck your phone away and have a look.<br>Come back when something catches your eye.')}</p>${button(icon('camera') + tr('拍下我看到的','Capture what I found'),'camera','primary')}<button class="text-button" data-go="upload/${q.id}">${tr('想用文字或声音告诉她','Share with words or sound')}</button><button class="small-map-link" data-go="map">${icon('map')}${tr('看看附近还有哪些问题','Other questions nearby')}</button></section>`;
+  return `<section class="clue-page tone-${q.id}"><div class="clue-location">${icon('nfc')}<span>${txt(q.place)}</span></div><div class="clue-drawing">${doodle(q.id)}<span>${tr('咦？','Hmm?')}</span></div><article class="clue-note">${currentRole()?`<p class="role-ribbon">${tr("今天试穿","TRYING ON")}: ${txt(currentRole().name)}</p>`:""}<p class="overline">${tr('她想问你','SHE’S WONDERING')}</p><h1>${txt(q.q)}</h1>${currentRole()?`<p class="method-note">${txt(currentRole().hints[q.id]||currentRole().method)}</p>`:""}${txt(q.hint)?`<p class="hint">${txt(q.hint)}</p>`:''}<div class="time-label">${txt(q.time)}</div></article><p class="clue-walk hand">${tr('先把手机收起来，四处瞧瞧。<br>发现后就地提交，不用走回装置。','Tuck your phone away and have a look.<br>Send your discovery from wherever you find it.')}</p>${button(icon('camera') + tr('拍下我看到的','Capture what I found'),'native-camera','primary')}<button class="text-button" data-go="upload/${q.id}">${tr('想用文字或声音告诉她','Share with words or sound')}</button><button class="text-button" data-go="fitting">${tr("换个身份或问题","Change my role or question")}</button><button class="text-button" data-go="camera/${q.id}">${tr("课堂演示：用一张示例照片","Class demo: use a sample photo")}</button><button class="small-map-link" data-go="map">${icon('map')}${tr('看看附近还有哪些问题','Other questions nearby')}</button></section>`;
 }
 function cameraView(q) {
   return `<section class="camera-page"><div class="camera-top"><button class="icon-button" data-go="clue/${q.id}" aria-label="${tr('关闭相机','Close camera')}">${icon('close')}</button><span>${tr('模拟取景 · 作者实拍照片','SIMULATED CAMERA · FIELD PHOTO')}</span></div><div class="viewfinder"><img src="${photo(q.samplePhoto)}" alt="${tr('模拟相机中的示例景物','Sample scene in the simulated camera')}"><div class="viewfinder-lines"></div><div class="focus-box"></div><p>${txt(q.short)}</p><div class="camera-flash"></div></div><div class="camera-controls"><p>${tr('按快门，拍下这个示例。','Press the shutter to capture the example.')}</p><div class="shutter-row"><button class="camera-option" data-action="library">${icon('album')}<span>${tr('相册','Photos')}</span></button><button class="shutter" data-action="shutter" aria-label="${tr('拍下这张示例照片','Capture the example photo')}"><span></span></button><button class="camera-option" data-action="native-camera">${icon('camera')}<span>${tr('手机相机','Real camera')}</span></button></div><p class="camera-footnote">${tr('取景画面为演示素材；“手机相机”可拍自己的照片。','The viewfinder shows a sample. “Real camera” opens your own camera.')}</p></div></section>`;
 }
 function uploadView(q) {
   const d = ensureDraft(q.id);
-  return `<section class="upload-page"><p class="overline">BRING IT BACK</p><h1>${tr('把这件新鲜事，<br>捎给她。','Send her<br>your little discovery.')}</h1><p class="upload-question">${txt(q.q)}</p><div class="capture-preview">${d.image ? `<img src="${esc(d.image)}" alt="${tr('准备分享的照片','Photo to share')}"><div class="preview-bottom"><span class="${d.simulated?'demo-badge':'micro'}">${d.simulated?tr('模拟拍摄 · 作者实拍','SIMULATED CAPTURE · AUTHOR’S PHOTO'):tr('你选的照片','YOUR PHOTO')}</span><button class="text-button small" data-action="retake">${tr('重拍','Retake')}</button></div>` : `<button class="empty-photo" data-action="camera">${icon('camera')}<span>${tr('拍一张照片','Take a photo')}</span></button>`}</div><label class="field-label" for="caption">${tr('想跟她说什么？','What would you tell her?')}<small>${tr('选填','optional')}</small></label><textarea id="caption" maxlength="1000" placeholder="${tr('它像什么？你为什么停下来？','What does it remind you of? What made you stop?')}">${esc(d.text)}</textarea><div class="audio-row"><button class="audio-button" data-action="record">${icon('mic')}<span>${state.recording?tr('停止录音','Stop recording'):tr('录一小段','Record a little')}</span></button><button class="audio-button" data-action="audio-file">${tr('添加录音','Add audio')}</button><span id="record-status" class="micro" role="status">${state.recording?tr('正在录音…','Recording…'):''}</span></div>${d.audio?`<div class="audio-preview"><audio controls src="${esc(d.audio)}"></audio><button class="text-button small" data-action="remove-audio">${tr('移除','Remove')}</button></div>`:''}${StoryStore.isShared()&&!d.simulated?`<label class="share-consent"><input id="share-consent" type="checkbox" ${d.consent?'checked':''}><span>${tr('愿意把这份发现放进公开相册，让附近的人也能看到。','I’d like to share this discovery in the public neighborhood album.')}</span></label>`:`<p class="save-hint">${d.simulated?tr('这是模拟发现，会加入本机演示相册。','This simulated discovery will join the demo album on this device.'):tr('演示模式：这次分享保存在这台设备上。','Demo mode: this contribution stays on this device.')}</p>`}<p id="form-error" class="form-error" role="alert"></p>${button(state.busy?tr('正在捎过去…','Sending…'):tr('把发现捎回来','Send my discovery'),'publish','primary',state.busy?'disabled':'')}<button class="text-button" data-action="library">${tr('也可以从相册换一张','Or choose another photo')}</button></section>`;
+  return `<section class="upload-page"><p class="overline">BRING IT BACK</p><h1>${tr('把这件新鲜事，<br>捎给她。','Send her<br>your little discovery.')}</h1><p class="upload-question">${txt(q.q)}</p><div class="capture-preview">${d.image ? `<img src="${esc(d.image)}" alt="${tr('准备分享的照片','Photo to share')}"><div class="preview-bottom"><span class="${d.simulated?'demo-badge':'micro'}">${d.simulated?tr('模拟拍摄 · 作者实拍','SIMULATED CAPTURE · AUTHOR’S PHOTO'):tr('你选的照片','YOUR PHOTO')}</span><button class="text-button small" data-action="retake">${tr('重拍','Retake')}</button></div>` : `<button class="empty-photo" data-action="camera">${icon('camera')}<span>${tr('拍一张照片','Take a photo')}</span></button>`}</div><label class="field-label" for="caption">${tr('想跟她说什么？','What would you tell her?')}<small>${tr('选填','optional')}</small></label><textarea id="caption" maxlength="1000" placeholder="${tr('它像什么？你为什么停下来？','What does it remind you of? What made you stop?')}">${esc(d.text)}</textarea><div class="audio-row"><button class="audio-button" data-action="record">${icon('mic')}<span>${state.recording?tr('停止录音','Stop recording'):tr('录一小段','Record a little')}</span></button><button class="audio-button" data-action="audio-file">${tr('添加录音','Add audio')}</button><span id="record-status" class="micro" role="status">${state.recording?tr('正在录音…','Recording…'):''}</span></div>${d.audio?`<div class="audio-preview"><audio controls src="${esc(d.audio)}"></audio><button class="text-button small" data-action="remove-audio">${tr('移除','Remove')}</button></div>`:''}${!d.simulated?`<label class="share-consent"><input id="share-consent" type="checkbox" ${d.consent?'checked':''}><span>${tr('我同意把照片、文字或声音公开在相册和站点屏幕。未勾选则仅保存在本机。','I agree to show my photo, words or audio in the public album and station display. Leave unchecked to keep it on this device.')}</span></label>`:`<p class="save-hint">${d.simulated?tr('这是模拟发现，会加入本机演示相册。','This simulated discovery will join the demo album on this device.'):tr('演示模式：这次分享保存在这台设备上。','Demo mode: this contribution stays on this device.')}</p>`}${!StoryStore.isShared()&&!d.simulated?`<p class="save-hint">${tr('尚未连接共享服务：本次只保存在这台设备，不会传到公共屏幕。','Shared storage is not connected. This discovery will stay on this device and will not reach the public display.')}</p>`:''}<p id="form-error" class="form-error" role="alert"></p>${button(state.busy?tr('正在捎过去…','Sending…'):tr('把我的发现寄回去','Send my discovery back'),'publish','primary',state.busy?'disabled':'')}<button class="text-button" data-action="library">${tr('也可以从相册换一张','Or choose another photo')}</button></section>`;
 }
-function thanksView() {
-  const p = state.last;
-  return `<section class="thanks-page"><div class="delivered-stamp">${icon('check')}<span>${tr('收到了','RECEIVED')}</span></div>${doodle('envelope')}<h1>${tr('这回，<br>我可有得讲了。','Now I’ve got<br>something to tell her.')}</h1><p class="hand thanks-copy">${tr('谢谢你替我留了个心。<br>明天回家，我也慢点走。','Thanks for keeping an eye out for me.<br>Tomorrow I’ll walk a little slower too.')}</p><p class="micro">${tr('—— 故事里的爸爸','— The dad in our story')}</p>${p?.image?`<div class="sent-photo"><img src="${esc(p.image)}" alt="${tr('这次带回来的发现','The discovery you brought back')}">${p.text?`<p>${esc(p.text)}</p>`:''}</div>`:''}<p class="receipt-label">${p?.scope==='shared'?tr('已加入共享相册，其他设备也可以查看。','Added to the shared album, visible on other devices.'):p?.persisted===false?tr('已加入本次演示；浏览器无法保存，刷新后可能丢失。','Added for this session. Browser storage is unavailable; a refresh may remove it.'):tr('已加入本机演示相册。','Added to the demo album on this device.')}</p><div class="next-choices">${button(icon('map')+tr('再去附近逛逛','Keep exploring'),'next-map','primary')}${button(icon('album')+tr('看看大家的发现','See nearby discoveries'),'album','paper')}<button class="text-button" data-go="end">${tr('今天先到这里','That’s enough for today')}</button></div></section>`;
+function thanksView(){
+ const p=state.last,q=qBy(p?.qid||selected);
+ return `<section class="thanks-page"><div class="delivered-stamp">${icon('check')}<span>${tr('这一趟，完成了','YOUR LITTLE WALK IS COMPLETE')}</span></div>${doodle('envelope')}<h1>${tr('谢谢你，今晚<br>我有故事可以讲了。','Thank you. Tonight,<br>I have a story to tell.')}</h1><p class="micro">${tr('—— 故事里的爸爸','— The dad in our story')}</p>${p?`<article class="sent-photo"><p class="overline">${roleLabel(p.roleId)}</p><h2>${txt(q.q)}</h2>${p.image?`<img src="${esc(p.image)}" alt="${tr('我的发现','My discovery')}">`:''}<p>${esc(p.text||tr('一个被留意到的小发现。','One small thing, noticed.'))}</p>${p.audio?`<audio controls src="${esc(p.audio)}"></audio>`:''}</article>`:''}<p class="receipt-label">${p?.scope==='shared'?tr('已加入这个站点的公开收集，也会进入屏幕轮播。你不用返回。','Added to this station’s public collection and display rotation. You don’t need to return.'):p?.persisted===false?tr('仅留在当前会话；浏览器未能持久保存。请保存回答卡。','This session only; browser storage failed. Save your answer card.'):tr('已保存在本机；没有上传到公共屏幕。','Saved on this device; not sent to the public display.')}</p><div class="next-choices">${p?button(tr('保存我的回答卡','Save my answer card'),'download-receipt','primary'):''}${button(tr('看看大家的发现','See everyone’s discoveries'),'album','paper')}<button class="text-button" data-go="end">${tr('今天先到这里','Finish for today')}</button></div><p class="hand">${tr('下次路过，再来看看新的发现吧。','Next time you pass, see what someone else noticed.')}</p></section>`;
 }
+
 function mapView() {
   const q = qBy(selected);
   return `<section class="map-page"><p class="overline">A LITTLE FURTHER</p><h1>${tr('附近，还有什么？','What else is nearby?')}</h1><p class="map-intro">${tr('点点地图上的小圆圈。<br>下一张线索卡，也许就在你路上。','Touch a little circle.<br>Another question might be on your way.')}</p><div class="map-paper">${mapDrawing()}</div><div class="map-source"><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors · ODbL</a><span>${tr('真实街区 · 北向上','REAL GEOGRAPHY · NORTH UP')}</span></div><div class="map-question"><div class="map-question-art">${doodle(q.id)}</div><div><span class="micro">${tr('候选 NFC 点位','PROPOSED NFC MARKER')}</span><h2>${txt(q.short)}</h2><p class="micro">${txt(q.place)}</p></div>${button(tr('模拟碰一碰','Simulate a tap'),'map-tap','primary')}</div><a class="open-real-map" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(q.location[1]+','+q.location[0])}" target="_blank" rel="noopener">${icon('map')}${tr('在 Google 地图查看这个位置','View this location in Google Maps')}</a><div class="map-alternatives" aria-label="${tr('选择点位','Choose a point')}">${questions.map((p,i)=>`<button class="${p.id===selected?'active':''}" data-map-point="${p.id}" aria-pressed="${p.id===selected}">${i+1} · ${txt(p.name)}</button>`).join('')}</div><p class="micro map-disclaimer">${tr('底图依据真实道路与建筑轮廓绘制；NFC 为建议点位，尚未安装。没有开启 GPS 定位。可在正式地图中查看所选位置。','Real streets and building outlines. NFC points are proposed, not installed. GPS is off. Open the selected point in a map for directions.')}</p></section>`;
@@ -97,9 +116,10 @@ function endView() {
 function render(options = {}) {
   clearTimeout(state.loadingTimer);
   const route = (location.hash.slice(1)||'tap').split('/');
-  const page = ['tap','loading','letter','clue','camera','upload','thanks','map','album','end'].includes(route[0]) ? route[0] : 'tap';
+  const page = ['tap','loading','letter','fitting','clue','camera','upload','thanks','map','album','end'].includes(route[0]) ? route[0] : 'tap';
   state.route=page; state.qid=qBy(route[1]||selected).id;
   const q=qBy(state.qid);
+  if(['clue','camera','upload'].includes(page)){journey.task=q.id;saveJourney();if(!currentRole()){go('fitting');return;}}
   if (['clue','camera','upload'].includes(page)) selected=q.id;
   if (['camera','upload'].includes(page)) {state.captureQid=q.id;ensureDraft(q.id);}
   if (page !== 'upload' && state.recording) stopRecording();
@@ -107,11 +127,11 @@ function render(options = {}) {
   document.title=txt(STORY_DATA.name)+' · '+tr('手机交互原型','Phone prototype');
   appChrome(page); closeSheet(false);
   $('#screen').dataset.page=page;
-  const views={tap:tapView,loading:loadingView,letter:letterView,clue:()=>clueView(q),camera:()=>cameraView(q),upload:()=>uploadView(q),thanks:thanksView,map:mapView,album:albumView,end:endView};
+  const views={tap:tapView,loading:loadingView,letter:letterView,fitting:fittingView,clue:()=>clueView(q),camera:()=>cameraView(q),upload:()=>uploadView(q),thanks:thanksView,map:mapView,album:albumView,end:endView};
   const y=$('#screen').scrollTop;
   $('#screen').innerHTML=views[page]();
   $('#screen').scrollTop=options.keepScroll?y:0;
-  if(page==='loading')state.loadingTimer=setTimeout(()=>go((state.letterSeen?'clue/':'letter/')+q.id),STORY_DATA.nfcDelayMs);
+  if(page==='loading')state.loadingTimer=setTimeout(()=>go((state.letterSeen?'fitting':'letter')),STORY_DATA.nfcDelayMs);
   if(page==='album'&&!state.feedLoaded&&!state.feedBusy)loadFeed();
 }
 async function loadFeed() {
@@ -131,19 +151,19 @@ function closeSheet(restore=true) {
   if(restore&&state.sheetFocus?.isConnected)state.sheetFocus.focus();
 }
 function infoSheet() {
-  sheet(`<p class="overline">ABOUT THIS WALK</p><h2 id="sheet-title">${tr('这是一次小小的散步邀请。','An invitation to a little walk.')}</h2><p>${tr('父亲和女儿是故事里的角色。六个问题来自附近的实地观察，没有标准答案。','The dad and girl are fictional. Six questions grew from observations nearby; there are no right answers.')}</p><p>${tr('当前是课堂交互原型：NFC 与取景画面可模拟，也可以使用自己的照片、录音或文字。地图依据真实地理数据绘制，NFC 是建议点位，尚未安装。','This class prototype simulates NFC and a camera view. You can also use your own photo, audio or text. The map uses real geographic data; NFC markers are proposed and not installed.')}</p><p>${StoryStore.isShared()?tr('已配置共享相册。只有确认愿意公开的真实发现会上传；模拟投稿留在本机。','The shared album is connected. Real discoveries are uploaded only with consent; simulated posts stay on this device.'):tr('演示相册包含作者实拍与模拟分享；你的投稿保存在这台设备，不会自动同步到其他人的手机。','The demo album includes field photos and simulated shares. Your posts stay on this device and do not automatically sync to other phones.')}</p><p>${tr('右上角“重置”会清空这台设备的演示记录和草稿，恢复英文，并回到第一次碰 NFC 前。已上传的共享内容不会被删除。','Reset clears this device’s demo records and draft, restores English, and returns to the very first NFC step. Shared contributions are not deleted.')}</p>${button(tr('完全重置演示','Reset the demo completely'),'reset-demo','paper')}`);
+  sheet(`<p class="overline">ABOUT THIS WALK</p><h2 id="sheet-title">${tr('这是一次小小的散步邀请。','An invitation to a little walk.')}</h2><p>${tr('父亲和女儿是故事里的角色。六个问题来自附近的实地观察，没有标准答案。','The dad and girl are fictional. Six questions grew from observations nearby; there are no right answers.')}</p><p>${tr('当前是课堂交互原型：NFC 与取景画面可模拟，也可以使用自己的照片、录音或文字。地图依据真实地理数据绘制，NFC 是建议点位，尚未安装。','This class prototype simulates NFC and a camera view. You can also use your own photo, audio or text. The map uses real geographic data; NFC markers are proposed and not installed.')}</p><p>${StoryStore.isShared()?tr('已配置共享相册。只有确认愿意公开的真实发现会上传；模拟投稿留在本机。','The shared album is connected. Real discoveries are uploaded only with consent; simulated posts stay on this device.'):tr('演示相册包含作者实拍与模拟分享；你的投稿保存在这台设备，不会自动同步到其他人的手机。','The demo album includes field photos and simulated shares. Your posts stay on this device and do not automatically sync to other phones.')}</p><p><a href="display.html" target="_blank" rel="noopener">${tr('打开 iPad 站点展示页','Open the station display')}</a> · <a href="nfc-setup.html">${tr('NFC 卡片链接','NFC card links')}</a></p><p>${tr('右上角“重置”会清空这台设备的演示记录和草稿，恢复英文，并回到第一次碰 NFC 前。已上传的共享内容不会被删除。','Reset clears this device’s demo records and draft, restores English, and returns to the very first NFC step. Shared contributions are not deleted.')}</p>${button(tr('完全重置演示','Reset the demo completely'),'reset-demo','paper')}`);
 }
 function postSheet(id) {
   const p=allPosts().find(p=>p.id===id);if(!p)return;
   const q=qBy(p.qid);
-  sheet(`<p class="overline">${p.simulated?tr('模拟分享','SIMULATED SHARE'):p.scope==='shared'?tr('附近的分享','NEIGHBORHOOD SHARE'):tr('我的本机发现','MY LOCAL DISCOVERY')}</p><h2 id="sheet-title">${txt(q.short)}</h2>${p.image?`<img class="sheet-photo" src="${esc(p.image)}" alt="${esc(p.text||txt(q.name))}">`:''}<p class="hand sheet-caption">${esc(p.text||tr('一段留在路上的声音。','A little sound from the street.'))}</p>${p.audio?`<audio src="${esc(p.audio)}" controls></audio>`:''}<p class="sheet-question">${txt(q.q)}</p>${p.example?`<p class="child-reply"><small>${tr('女孩的可能回应 · 虚构','A POSSIBLE REPLY · FICTIONAL')}</small>${txt(q.response)}</p>`:''}<button class="text-button" data-action="try-question" data-qid="${q.id}">${tr('我也想看看这个问题','I’d like to try this question')}</button>`);
+  sheet(`<p class="overline">${p.simulated?tr('模拟分享','SIMULATED SHARE'):p.scope==='shared'?tr('附近的分享','NEIGHBORHOOD SHARE'):tr('我的本机发现','MY LOCAL DISCOVERY')}</p><h2 id="sheet-title">${txt(q.short)}</h2><p class="micro">${roleLabel(p.roleId)}</p>${p.image?`<img class="sheet-photo" src="${esc(p.image)}" alt="${esc(p.text||txt(q.name))}">`:''}<p class="hand sheet-caption">${esc(p.text||tr('一段留在路上的声音。','A little sound from the street.'))}</p>${p.audio?`<audio src="${esc(p.audio)}" controls></audio>`:''}<p class="sheet-question">${txt(q.q)}</p>${p.example?`<p class="child-reply"><small>${tr('女孩的可能回应 · 虚构','A POSSIBLE REPLY · FICTIONAL')}</small>${txt(q.response)}</p>`:''}<button class="text-button" data-action="try-question" data-qid="${q.id}">${tr('我也想看看这个问题','I’d like to try this question')}</button>`);
 }
 async function shutter() {
   if(state.busy)return;
   state.busy=true;$('.camera-flash')?.classList.add('flash');
   const q=qBy(state.qid);
   await new Promise(resolve=>setTimeout(resolve,260));
-  state.draft={qid:q.id,image:photo(q.samplePhoto),audio:'',text:txt(q.answer),simulated:true,id:uuid()};
+  state.draft={qid:q.id,roleId:journey.role,stationId:journey.station,image:photo(q.samplePhoto),audio:'',text:txt(q.answer),simulated:true,id:uuid()};
   state.busy=false;go('upload/'+q.id);
 }
 async function readData(file) {
@@ -196,15 +216,15 @@ async function publish(localOnly=false) {
   const error=$('#form-error');
   if(!d.image&&!d.audio&&!d.text){error.textContent=tr('一张照片、一句话或一段声音，都可以。','Add a photo, a few words or a recording.');return;}
   d.consent=Boolean($('#share-consent')?.checked);
-  if(StoryStore.isShared()&&!d.simulated&&!localOnly&&!d.consent){error.textContent=tr('确认愿意放进公开相册后，再捎回来。','Please confirm you’d like to share in the public album.');return;}
+  if(!d.consent)localOnly=true;
   state.busy=true;render({keepScroll:true});
   try {
-    const post={...d,createdAt:new Date().toISOString()};
+    const post={...d,roleId:journey.role,stationId:journey.station,createdAt:new Date().toISOString()};
     // Preserve cached upload paths when retrying a failed row insert.
     if(state.draft.paths)post.paths=state.draft.paths;
     try {state.last=localOnly?await StoryStore.localSave({...post,scope:'local'}):await StoryStore.publish(post);}
     catch(e){state.draft.paths=post.paths;throw e;}
-    state.feedLoaded=false;state.busy=false;state.draft=null;go('thanks');
+    state.feedLoaded=false;state.busy=false;state.draft=null;journey.started=false;saveJourney();try{localStorage.setItem('stories-fitting-feed-update',String(Date.now()));}catch{}go('thanks');
   }catch{
     state.busy=false;render({keepScroll:true});
     $('#form-error').innerHTML=tr('还没送出去，照片和文字都留着。请重试，或先保存到本机。','It didn’t send. Your draft is still here. Retry, or save on this device.')+` <button class="text-button small" data-action="save-local">${tr('先保存本机','Save on this device')}</button>`;
@@ -219,6 +239,7 @@ async function resetDemo() {
   document.querySelectorAll('[data-action="reset-demo"]').forEach(el=>el.disabled=true);
   try {
     await StoryStore.clearLocal();
+    WalkJourney.reset();
     try {localStorage.removeItem('stories-mobile-language');}catch{}
     location.replace(location.pathname);
   } catch {
@@ -227,7 +248,8 @@ async function resetDemo() {
   }
 }
 document.addEventListener('click',e=>{
-  const language=e.target.closest('[data-language]');if(language){if(state.recording)stopRecording();lang=language.dataset.language;render({keepScroll:true});return;}
+  const language=e.target.closest('[data-language]');if(language){if(state.recording)stopRecording();lang=language.dataset.language;saveJourney();render({keepScroll:true});return;}
+  const card=e.target.closest('[data-card]');if(card){applyCard(card.dataset.card);return;}
   const point=e.target.closest('[data-map-point]');if(point){selected=point.dataset.mapPoint;render({keepScroll:true});return;}
   const filter=e.target.closest('[data-filter]');if(filter){state.filter=filter.dataset.filter;render({keepScroll:true});return;}
   const post=e.target.closest('[data-post]');if(post){postSheet(post.dataset.post);return;}
@@ -235,12 +257,14 @@ document.addEventListener('click',e=>{
   const control=e.target.closest('[data-action]');if(!control||control.disabled)return;
   const action=control.dataset.action;
   switch(action){
-    case'tap':go('loading/'+STORY_DATA.firstQuestion);break;
+    case'tap':go('loading/'+selected);break;
+    case'start-walk':if(WalkJourney.ready(journey)){journey.started=true;selected=journey.task;saveJourney();go('clue/'+selected);}break;
+    case'download-receipt':downloadReceipt();break;
     case'open-letter':state.letterOpen=true;render();break;
-    case'accept-letter':state.letterSeen=true;go('clue/'+state.qid);break;
+    case'accept-letter':state.letterSeen=true;journey.letterSeen=true;saveJourney();go('fitting');break;
     case'camera':go('camera/'+state.qid);break;
     case'shutter':shutter();break;
-    case'native-camera':$('#native-camera').click();break;
+    case'native-camera':state.captureQid=state.qid;$('#native-camera').click();break;
     case'library':$('#photo-library').click();break;
     case'audio-file':$('#audio-file').click();break;
     case'retake':go('camera/'+state.qid);break;
@@ -249,7 +273,7 @@ document.addEventListener('click',e=>{
     case'publish':publish();break;
     case'save-local':publish(true);break;
     case'next-map':selected=questions[(questions.findIndex(q=>q.id===selected)+1)%questions.length].id;go('map');break;
-    case'map-tap':go('loading/'+selected);break;
+    case'map-tap':applyCard(selected);break;
     case'album':go('album');break;
     case'info':infoSheet();break;
     case'close-sheet':closeSheet();break;
@@ -277,5 +301,11 @@ $('#audio-file').addEventListener('change',e=>setAudio(e.target.files[0]));
 window.addEventListener('hashchange',()=>render());
 window.addEventListener('pagehide',()=>{clearTimeout(state.loadingTimer);stopRecording();});
 // A real tag may simply hold https://your-site/?nfc=hat (or any question id).
-const nfcQuestion=new URLSearchParams(location.search).get('nfc');
-if(nfcQuestion&&questions.some(q=>q.id===nfcQuestion)&&!location.hash){selected=nfcQuestion;go('loading/'+selected);}else render();
+const entryCard=WalkJourney.entry(location.search);
+if(entryCard){
+ const result=WalkJourney.select(journey,entryCard);
+ if(result.valid){journey=result.value;if(journey.task)selected=journey.task;saveJourney();history.replaceState(null,'',location.pathname+'#'+(journey.letterSeen?'fitting':'loading'));render();}
+ else {history.replaceState(null,'',location.pathname+'#fitting');render();notice(tr('这张 NFC 卡未识别，请从下面选择。','Unknown NFC card. Please choose below.'));}
+}else if(new URLSearchParams(location.search).get('entry')==='1'){history.replaceState(null,'',location.pathname+'#loading');render();}else if(!location.hash&&journey.started&&WalkJourney.ready(journey)){go('clue/'+journey.task);}else render();
+window.addEventListener('storage',event=>{if(event.key===WalkJourney.key){journey=WalkJourney.read();state.letterSeen=journey.letterSeen;if(journey.task)selected=journey.task;lang=journey.language;history.replaceState(null,'',location.pathname+'#'+(journey.letterSeen?(journey.started?'clue/'+selected:'fitting'):'tap'));render();}});
+window.addEventListener('pageshow',event=>{if(event.persisted){journey=WalkJourney.read();state.letterSeen=journey.letterSeen;render();}});
