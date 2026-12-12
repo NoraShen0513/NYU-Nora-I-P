@@ -1,3 +1,14 @@
+window.FITTING_STATIONS = [
+ {id:'tandon',name:['NYU Tandon · 布鲁克林市中心','NYU Tandon · Downtown Brooklyn'],area:'NYU Tandon, Downtown Brooklyn, New York',location:[-73.98659,40.69451],status:'test'},
+ {id:'washington-square',name:['Washington Square','Washington Square'],area:'Washington Square, Manhattan, New York',status:'planned'},
+ {id:'soho',name:['SoHo','SoHo'],area:'SoHo, Manhattan, New York',status:'planned'},
+ {id:'east-village',name:['East Village','East Village'],area:'East Village, Manhattan, New York',status:'planned'},
+ {id:'chelsea',name:['Chelsea','Chelsea'],area:'Chelsea, Manhattan, New York',status:'planned'},
+ {id:'dumbo',name:['DUMBO','DUMBO'],area:'DUMBO, Brooklyn, New York',status:'planned'},
+ {id:'williamsburg',name:['Williamsburg','Williamsburg'],area:'Williamsburg, Brooklyn, New York',status:'planned'},
+ {id:'long-island-city',name:['Long Island City','Long Island City'],area:'Long Island City, Queens, New York',status:'planned'}
+];
+window.fittingStation = id => FITTING_STATIONS.find(s=>s.id===id)||FITTING_STATIONS[0];
 /* Editable identity cards. These are starting examples, not the team's final deck.
  * Keep codes stable after writing NFC tags. All copy is [Chinese, English]. */
 window.FITTING_DATA = {

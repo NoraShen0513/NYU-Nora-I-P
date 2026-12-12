@@ -94,8 +94,13 @@ window.StoryStore = (() => {
     const local = await localList();
     if (!isShared()) return { posts: local, shared: false, offline: false };
     try {
-      const res = await request('/rest/v1/discoveries?select=id,qid,role_id,station_id,caption,image_path,audio_path,created_at&order=created_at.desc&limit=80');
-      const rows = await res.json();
+      const rows=[];let previousFirst='';
+      for(let offset=0;;offset+=100){
+        const res=await request('/rest/v1/discoveries?select=id,qid,role_id,station_id,caption,image_path,audio_path,created_at&order=created_at.desc,id.desc&limit=100&offset='+offset);
+        const page=await res.json();if(!Array.isArray(page))throw Error('Invalid collection');
+        if(page.length&&page[0].id===previousFirst)throw Error('Repeated collection page');
+        if(page.length)previousFirst=page[0].id;rows.push(...page);if(page.length<100)break;
+      }
       const remote = rows.map(r => ({ id: r.id, qid: r.qid, roleId:r.role_id, stationId:r.station_id, text: r.caption,
         image: r.image_path ? publicURL(r.image_path) : '', audio: r.audio_path ? publicURL(r.audio_path) : '',
         createdAt: r.created_at, scope: 'shared', simulated: false, persisted: true }));

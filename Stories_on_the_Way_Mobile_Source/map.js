@@ -44,11 +44,11 @@ function mapDrawing() {
     label([-73.98482,40.69424],['Wunsch Hall'],'geo-building-label'),
     label([-73.98480,40.69255],['St. Boniface'],'geo-building-label')
   ].join('');
-  const markers=questions.map((q,i)=>{
-    const [x,y]=point(q.location),active=selected===q.id;
-    return `<g class="geo-marker ${active?'selected':''}" role="button" tabindex="0" data-map-point="${q.id}" aria-label="${esc(txt(q.name))}" transform="translate(${x.toFixed(2)},${y.toFixed(2)})"><circle class="geo-hit" r="23"/><circle class="geo-marker-dot" r="${active?18:15}"/><text text-anchor="middle" dy="5.5">${i+1}</text></g>`;
+  const markers=FITTING_STATIONS.filter(st=>st.location).map(st=>{
+    const [x,y]=point(st.location),active=mapStation===st.id;
+    return `<g class="geo-marker ${active?'selected':''}" role="button" tabindex="0" data-map-point="${st.id}" aria-label="${esc(txt(st.name))}" transform="translate(${x.toFixed(2)},${y.toFixed(2)})"><circle class="geo-hit" r="23"/><circle class="geo-marker-dot" r="18"/><text text-anchor="middle" dy="5.5">T</text></g>`;
   }).join('');
   // Web Mercator meters are enlarged at this latitude; compensate for a ground-distance scale.
   const bar=(50*scale/Math.cos(40.69345*Math.PI/180)).toFixed(2);
-  return `<svg class="phone-map geographic-map" viewBox="0 0 360 410" role="group" aria-label="${tr('NYU Tandon 与 Brooklyn Commons 真实街区地图，六个建议 NFC 点位','Real geographic map of NYU Tandon and Brooklyn Commons with six proposed NFC points')}"><defs><clipPath id="map-boundary"><rect width="360" height="410" rx="2"/></clipPath></defs><g clip-path="url(#map-boundary)"><rect width="360" height="410" fill="#f5efdf"/>${greens}${plazas}<g>${buildings}</g><g>${roadPaths}</g><g>${walks}</g><g>${labels}</g>${markers}</g><g class="map-north" transform="translate(337 26)"><path d="M0 20V0m-4 6 4-6 4 6"/><text x="0" y="-6" text-anchor="middle">N</text></g><g class="map-scale" transform="translate(18 390)"><path d="M0-5v5h${bar}v-5"/><text x="${Number(bar)/2}" y="-8" text-anchor="middle">50 m</text></g></svg>`;
+  return `<svg class="phone-map geographic-map" viewBox="0 0 360 410" role="group" aria-label="${tr('NYU Tandon 与 Brooklyn Commons 真实街区地图，Tandon 演示站区域','Real geographic map of NYU Tandon and Brooklyn Commons with the Tandon demo station area')}"><defs><clipPath id="map-boundary"><rect width="360" height="410" rx="2"/></clipPath></defs><g clip-path="url(#map-boundary)"><rect width="360" height="410" fill="#f5efdf"/>${greens}${plazas}<g>${buildings}</g><g>${roadPaths}</g><g>${walks}</g><g>${labels}</g>${markers}</g><g class="map-north" transform="translate(337 26)"><path d="M0 20V0m-4 6 4-6 4 6"/><text x="0" y="-6" text-anchor="middle">N</text></g><g class="map-scale" transform="translate(18 390)"><path d="M0-5v5h${bar}v-5"/><text x="${Number(bar)/2}" y="-8" text-anchor="middle">50 m</text></g></svg>`;
 }
