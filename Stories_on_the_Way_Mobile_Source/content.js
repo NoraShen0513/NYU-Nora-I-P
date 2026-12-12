@@ -17,8 +17,8 @@ window.STORY_DATA = {
     "NYU Tandon · Brooklyn Commons"
   ],
   "supabase": {
-    "url": "",
-    "publishableKey": "",
+    "url": "https://drjanvdloblaumirzqef.supabase.co",
+    "publishableKey": "sb_publishable_OzYD7c4e98w6F2skhOnPdw_YbgSb1n1",
     "bucket": "stories-media"
   },
   "letter": {
